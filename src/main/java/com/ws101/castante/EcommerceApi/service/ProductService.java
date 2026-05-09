@@ -1,87 +1,81 @@
 package com.ws101.castante.EcommerceApi.service;
 
 import com.ws101.castante.EcommerceApi.exception.ProductNotFoundException;
+import com.ws101.castante.EcommerceApi.model.Category;
 import com.ws101.castante.EcommerceApi.model.Product;
-import jakarta.annotation.PostConstruct;
+import com.ws101.castante.EcommerceApi.repository.CategoryRepository;
+import com.ws101.castante.EcommerceApi.repository.ProductRepository;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.stream.Collectors;
 
 /**
  * Service class for product-related business logic.
- *
- * This class stores products in memory using a {@code List<Product>} collection
- * and provides CRUD operations plus filtering support.
+ * 
+ * This class handles all product operations by delegating to the ProductRepository
+ * and CategoryRepository for database persistence. All products are now stored in
+ * the database instead of in-memory.
+ * 
+ * @author Gabriel Castante
+ * @version 2.0
  */
 @Service
 public class ProductService {
 
-    private final List<Product> productList = new ArrayList<>();
-    private long nextId = 1L;
+    private final ProductRepository productRepository;
+    private final CategoryRepository categoryRepository;
 
-    @PostConstruct
-    private void initializeSampleProducts() {
-        productList.add(new Product(generateId(), "Laptop", "High-performance laptop for work and gaming", 1299.99, "Electronics", 10, "https://example.com/images/laptop.png"));
-        productList.add(new Product(generateId(), "Wireless Mouse", "Ergonomic wireless mouse with long battery life", 29.99, "Electronics", 35, "https://example.com/images/mouse.png"));
-        productList.add(new Product(generateId(), "Smartphone", "Latest generation smartphone with 128GB storage", 799.99, "Electronics", 18, "https://example.com/images/smartphone.png"));
-        productList.add(new Product(generateId(), "Running Shoes", "Lightweight running shoes for everyday training", 64.50, "Sportswear", 24, "https://example.com/images/shoes.png"));
-        productList.add(new Product(generateId(), "Coffee Maker", "Programmable coffee maker with 12-cup capacity", 49.95, "Home Appliances", 12, "https://example.com/images/coffeemaker.png"));
-        productList.add(new Product(generateId(), "Backpack", "Durable travel backpack with laptop compartment", 39.99, "Accessories", 27, "https://example.com/images/backpack.png"));
-        productList.add(new Product(generateId(), "Yoga Mat", "Non-slip yoga mat for home workouts", 22.00, "Fitness", 40, "https://example.com/images/yogamat.png"));
-        productList.add(new Product(generateId(), "Bluetooth Speaker", "Portable Bluetooth speaker with rich bass", 54.99, "Electronics", 15, "https://example.com/images/speaker.png"));
-        productList.add(new Product(generateId(), "Desk Lamp", "LED desk lamp with adjustable brightness", 19.99, "Home", 28, "https://example.com/images/desklamp.png"));
-        productList.add(new Product(generateId(), "Water Bottle", "Insulated stainless steel water bottle", 18.25, "Accessories", 50, "https://example.com/images/waterbottle.png"));
+    /**
+     * Constructs the ProductService with required repository dependencies.
+     * 
+     * @param productRepository the product repository for database operations
+     * @param categoryRepository the category repository for category lookups
+     */
+    public ProductService(ProductRepository productRepository, CategoryRepository categoryRepository) {
+        this.productRepository = productRepository;
+        this.categoryRepository = categoryRepository;
     }
 
     /**
-     * Returns all products stored in memory.
-     *
+     * Retrieves all products from the database.
+     * 
      * @return a list of all available products
      */
     public List<Product> getAllProducts() {
-        return Collections.unmodifiableList(new ArrayList<>(productList));
+        return productRepository.findAll();
     }
 
     /**
      * Finds a product by its unique identifier.
-     *
+     * 
      * @param id the product identifier
      * @return the matching product
      * @throws ProductNotFoundException if no product exists with the given id
      */
     public Product getProductById(Long id) {
-        return productList.stream()
-                .filter(product -> Objects.equals(product.getId(), id))
-                .findFirst()
+        return productRepository.findById(id)
                 .orElseThrow(() -> new ProductNotFoundException("Product with id " + id + " not found."));
     }
 
     /**
-     * Creates a new product and assigns a unique identifier.
-     *
+     * Creates a new product and persists it to the database.
+     * 
      * @param product the product to create
-     * @return the created product with an assigned id
+     * @return the created product with an assigned id from the database
+     * @throws IllegalArgumentException if product is null
      */
     public Product createProduct(Product product) {
         if (product == null) {
             throw new IllegalArgumentException("Product payload is required.");
         }
-        Product newProduct = new Product(generateId(), product.getName(), product.getDescription(), product.getPrice(), product.getCategory(), product.getStockQuantity(), product.getImageUrl());
-        productList.add(newProduct);
-        return newProduct;
+        return productRepository.save(product);
     }
 
     /**
-     * Replaces an existing product with new data.
-     *
-     * @param id      the id of the product to replace
+     * Replaces an existing product with new data and persists the changes.
+     * 
+     * @param id the id of the product to replace
      * @param product the replacement product payload
      * @return the updated product
      * @throws ProductNotFoundException if the product cannot be found
@@ -98,13 +92,13 @@ public class ProductService {
         existingProduct.setCategory(product.getCategory());
         existingProduct.setStockQuantity(product.getStockQuantity());
         existingProduct.setImageUrl(product.getImageUrl());
-        return existingProduct;
+        return productRepository.save(existingProduct);
     }
 
     /**
-     * Partially updates product fields.
-     *
-     * @param id      the id of the product to update
+     * Partially updates product fields and persists the changes.
+     * 
+     * @param id the id of the product to update
      * @param updates a map of field names to new values
      * @return the updated product
      * @throws ProductNotFoundException if the product cannot be found
@@ -120,44 +114,38 @@ public class ProductService {
             switch (field) {
                 case "name" -> {
                     String nameValue = asString(value);
-                    if (nameValue.isBlank()) {
+                    if (nameValue == null || nameValue.isBlank()) {
                         throw new IllegalArgumentException("Product name cannot be blank.");
                     }
                     product.setName(nameValue);
                 }
                 case "description" -> product.setDescription(asString(value));
                 case "price" -> product.setPrice(asDouble(value));
-                case "category" -> {
-                    String categoryValue = asString(value);
-                    if (categoryValue.isBlank()) {
-                        throw new IllegalArgumentException("Category cannot be blank.");
-                    }
-                    product.setCategory(categoryValue);
-                }
                 case "stockQuantity" -> product.setStockQuantity(asInteger(value));
                 case "imageUrl" -> product.setImageUrl(asString(value));
                 default -> throw new IllegalArgumentException("Unknown product field: " + field);
             }
         });
-        return product;
+        return productRepository.save(product);
     }
 
     /**
-     * Deletes a product by its identifier.
-     *
+     * Deletes a product by its identifier from the database.
+     * 
      * @param id the id of the product to delete
      * @throws ProductNotFoundException if the product cannot be found
      */
     public void deleteProduct(Long id) {
         Product product = getProductById(id);
-        productList.remove(product);
+        productRepository.delete(product);
     }
 
     /**
      * Filters products by search criteria.
-     *
-     * @param filterType  the type of filter (name, category, price)
-     * @param filterValue the filter value
+     * Supports filtering by category name or price range.
+     * 
+     * @param filterType the type of filter (category, price_between, price_less_than, price_greater_than)
+     * @param filterValue the filter value (comma-separated for price ranges)
      * @return matching products or all products when no filter is provided
      */
     public List<Product> filterProducts(String filterType, String filterValue) {
@@ -165,22 +153,67 @@ public class ProductService {
             return getAllProducts();
         }
 
-        return productList.stream()
-                .filter(product -> switch (filterType.toLowerCase()) {
-                    case "category" -> product.getCategory() != null && product.getCategory().equalsIgnoreCase(filterValue);
-                    case "name" -> product.getName() != null && product.getName().toLowerCase().contains(filterValue.toLowerCase());
-                    case "price" -> product.getPrice() != null && Objects.equals(product.getPrice(), parseDouble(filterValue));
-                    case "price_less_than" -> product.getPrice() != null && product.getPrice() < parseDouble(filterValue);
-                    case "price_greater_than" -> product.getPrice() != null && product.getPrice() > parseDouble(filterValue);
-                    default -> false;
-                })
-                .collect(Collectors.toList());
+        return switch (filterType.toLowerCase()) {
+            case "category" -> productRepository.findByCategoryName(filterValue);
+            case "price_between" -> {
+                String[] parts = filterValue.split(",");
+                if (parts.length != 2) {
+                    throw new IllegalArgumentException("price_between filter requires two comma-separated values: minPrice,maxPrice");
+                }
+                Double minPrice = parseDouble(parts[0].trim());
+                Double maxPrice = parseDouble(parts[1].trim());
+                yield productRepository.findByPriceBetween(minPrice, maxPrice);
+            }
+            case "price_less_than" -> {
+                Double maxPrice = parseDouble(filterValue);
+                yield productRepository.findByPriceBetween(0.0, maxPrice);
+            }
+            case "price_greater_than" -> {
+                Double minPrice = parseDouble(filterValue);
+                yield productRepository.findByPriceBetween(minPrice, Double.MAX_VALUE);
+            }
+            default -> getAllProducts();
+        };
     }
 
-    private synchronized long generateId() {
-        return nextId++;
+    /**
+     * Finds all products in a specific category by category name.
+     * 
+     * @param categoryName the name of the category
+     * @return a list of products in the specified category
+     */
+    public List<Product> findProductsByCategory(String categoryName) {
+        return productRepository.findByCategoryName(categoryName);
     }
 
+    /**
+     * Finds all products within a specific price range.
+     * 
+     * @param minPrice the minimum price (inclusive)
+     * @param maxPrice the maximum price (inclusive)
+     * @return a list of products within the price range
+     */
+    public List<Product> findProductsByPriceRange(Double minPrice, Double maxPrice) {
+        return productRepository.findByPriceBetween(minPrice, maxPrice);
+    }
+
+    /**
+     * Finds all products that are currently in stock.
+     * 
+     * @return a list of products with stock quantity > 0
+     */
+    public List<Product> findAvailableProducts() {
+        return productRepository.findAvailableProducts();
+    }
+
+    // ========== Helper Methods ==========
+
+    /**
+     * Converts a value to a String, safely handling null values.
+     * 
+     * @param value the value to convert
+     * @return the string representation or null
+     */
     private String asString(Object value) {
         if (value == null) {
             return null;
@@ -188,6 +221,14 @@ public class ProductService {
         return value.toString().trim();
     }
 
+    /**
+     * Converts a value to a Double with validation.
+     * Ensures price is greater than 0.
+     * 
+     * @param value the value to convert
+     * @return the double value
+     * @throws IllegalArgumentException if value is not a valid positive number
+     */
     private Double asDouble(Object value) {
         if (value instanceof Number number) {
             double converted = number.doubleValue();
@@ -207,6 +248,14 @@ public class ProductService {
         }
     }
 
+    /**
+     * Converts a value to an Integer with validation.
+     * Ensures stock quantity is non-negative.
+     * 
+     * @param value the value to convert
+     * @return the integer value
+     * @throws IllegalArgumentException if value is not a valid non-negative integer
+     */
     private Integer asInteger(Object value) {
         if (value instanceof Number number) {
             int converted = number.intValue();
@@ -226,6 +275,13 @@ public class ProductService {
         }
     }
 
+    /**
+     * Safely parses a string to a Double.
+     * 
+     * @param value the string value to parse
+     * @return the parsed double value
+     * @throws IllegalArgumentException if parsing fails
+     */
     private Double parseDouble(String value) {
         try {
             return Double.parseDouble(value.trim());
