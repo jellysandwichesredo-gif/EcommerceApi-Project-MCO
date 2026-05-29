@@ -1,6 +1,8 @@
 [build]
-  publish = "public"
+  publish = "dist"
   command = ""
+  publish = "dist"
+
 
 [[redirects]]
   from = "/api/*"
