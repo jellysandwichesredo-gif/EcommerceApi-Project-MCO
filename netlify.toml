@@ -4,11 +4,7 @@
 
 [[redirects]]
   from = "/api/*"
-  # After you deploy the backend to Render the URL will be https://<service-name>.onrender.com
-  # Replace <service-name> with your Render service name below and push.
-  # Example:
-  # to = "https://ecommerce-api.onrender.com/:splat"
-  to = "https://<your-render-service>.onrender.com/:splat"
+  to = "https://ecommerceapi-project-mco-1.onrender.com/:splat"
   status = 200
   force = true
 
